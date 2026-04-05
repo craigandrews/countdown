@@ -1,4 +1,7 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
+import 'package:shared_preferences/shared_preferences.dart';
+import 'backend_stub.dart';
 
 void main() {
   runApp(const MyApp());
@@ -30,93 +33,182 @@ class MyApp extends StatelessWidget {
         // tested with just a hot reload.
         colorScheme: .fromSeed(seedColor: Colors.deepPurple),
       ),
-      home: const MyHomePage(title: 'Flutter Demo Home Page'),
+      home: const CodeEntryPage(),
     );
   }
 }
 
-class MyHomePage extends StatefulWidget {
-  const MyHomePage({super.key, required this.title});
-
-  // This widget is the home page of your application. It is stateful, meaning
-  // that it has a State object (defined below) that contains fields that affect
-  // how it looks.
-
-  // This class is the configuration for the state. It holds the values (in this
-  // case the title) provided by the parent (in this case the App widget) and
-  // used by the build method of the State. Fields in a Widget subclass are
-  // always marked "final".
-
-  final String title;
+class CodeEntryPage extends StatefulWidget {
+  const CodeEntryPage({super.key});
 
   @override
-  State<MyHomePage> createState() => _MyHomePageState();
+  State<CodeEntryPage> createState() => _CodeEntryPageState();
 }
 
-class _MyHomePageState extends State<MyHomePage> {
-  int _counter = 0;
+class _CodeEntryPageState extends State<CodeEntryPage> {
+  final TextEditingController _codeController = TextEditingController();
+  String? _location;
+  String? _date;
+  String? _error;
+  bool _isLoading = false;
+  bool _hasCachedData = false;
 
-  void _incrementCounter() {
+  @override
+  void initState() {
+    super.initState();
+    _loadCachedData(); // Load cached location/date on app start
+  }
+
+  Future<void> _loadCachedData() async {
+    final prefs = await SharedPreferences.getInstance();
+    final location = prefs.getString('location');
+    final date = prefs.getString('date');
+    if (location != null && date != null) {
+      setState(() {
+        _location = location;
+        _date = date;
+        _hasCachedData = true; // If cached data exists, show display view
+      });
+    }
+  }
+
+  Future<void> _saveCachedData(String location, String date) async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.setString('location', location);
+    await prefs.setString('date', date);
+  }
+
+  Future<void> _clearCachedData() async {
+    final prefs = await SharedPreferences.getInstance();
+    await prefs.remove('location');
+    await prefs.remove('date');
+  }
+
+  void _goBackToInput() async {
     setState(() {
-      // This call to setState tells the Flutter framework that something has
-      // changed in this State, which causes it to rerun the build method below
-      // so that the display can reflect the updated values. If we changed
-      // _counter without calling setState(), then the build method would not be
-      // called again, and so nothing would appear to happen.
-      _counter++;
+      _hasCachedData = false; // Clear cached data flag: show input view
+      _location = null;
+      _date = null;
+      _error = null;
+      _codeController.clear();
+    });
+    await _clearCachedData(); // Clear persisted data so next app launch shows input
+  }
+
+  void _submitCode() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+      _location = null;
+      _date = null;
+    });
+
+    final code = _codeController.text.trim();
+    final result = await BackendStub.validateCode(code);
+
+    setState(() {
+      _isLoading = false;
+      if (result != null) {
+        _location = result['location'];
+        _date = result['date'];
+        _hasCachedData = true; // Successful validation: show display view
+        _saveCachedData(_location!, _date!);
+      } else {
+        _error = 'Invalid code. Please enter an 8-letter alphanumeric code.';
+      }
     });
   }
 
   @override
   Widget build(BuildContext context) {
-    // This method is rerun every time setState is called, for instance as done
-    // by the _incrementCounter method above.
-    //
-    // The Flutter framework has been optimized to make rerunning build methods
-    // fast, so that you can just rebuild anything that needs updating rather
-    // than having to individually change instances of widgets.
     return Scaffold(
       appBar: AppBar(
-        // TRY THIS: Try changing the color here to a specific color (to
-        // Colors.amber, perhaps?) and trigger a hot reload to see the AppBar
-        // change color while the other colors stay the same.
-        backgroundColor: Theme.of(context).colorScheme.inversePrimary,
-        // Here we take the value from the MyHomePage object that was created by
-        // the App.build method, and use it to set our appbar title.
-        title: Text(widget.title),
+        title: Text(_hasCachedData ? 'Countdown Details' : 'Enter Reference Code'),
+        leading: _hasCachedData
+            ? IconButton(
+                icon: const Icon(Icons.arrow_back),
+                onPressed: _goBackToInput,
+              )
+            : null,
       ),
-      body: Center(
-        // Center is a layout widget. It takes a single child and positions it
-        // in the middle of the parent.
-        child: Column(
-          // Column is also a layout widget. It takes a list of children and
-          // arranges them vertically. By default, it sizes itself to fit its
-          // children horizontally, and tries to be as tall as its parent.
-          //
-          // Column has various properties to control how it sizes itself and
-          // how it positions its children. Here we use mainAxisAlignment to
-          // center the children vertically; the main axis here is the vertical
-          // axis because Columns are vertical (the cross axis would be
-          // horizontal).
-          //
-          // TRY THIS: Invoke "debug painting" (choose the "Toggle Debug Paint"
-          // action in the IDE, or press "p" in the console), to see the
-          // wireframe for each widget.
-          mainAxisAlignment: .center,
-          children: [
-            const Text('You have pushed the button this many times:'),
-            Text(
-              '$_counter',
-              style: Theme.of(context).textTheme.headlineMedium,
-            ),
-          ],
-        ),
-      ),
-      floatingActionButton: FloatingActionButton(
-        onPressed: _incrementCounter,
-        tooltip: 'Increment',
-        child: const Icon(Icons.add),
+      body: Padding(
+        padding: const EdgeInsets.all(16.0),
+        child: _hasCachedData ? _buildDisplayView() : _buildInputView(), // Show display if cached data exists, otherwise show input
       ),
     );
+  }
+
+  Widget _buildInputView() {
+    return Column(
+      mainAxisAlignment: MainAxisAlignment.center,
+      children: [
+        const Text(
+          'Please enter your 8-letter alphanumeric reference code:',
+          style: TextStyle(fontSize: 18),
+          textAlign: TextAlign.center,
+        ),
+        const SizedBox(height: 20),
+        TextField(
+          controller: _codeController,
+          maxLength: 8,
+          inputFormatters: [
+            FilteringTextInputFormatter.allow(RegExp(r'[a-zA-Z0-9]')),
+          ],
+          decoration: const InputDecoration(
+            border: OutlineInputBorder(),
+            labelText: 'Reference Code',
+            hintText: 'e.g., ABC12345',
+          ),
+          textCapitalization: TextCapitalization.characters,
+        ),
+        const SizedBox(height: 20),
+        ElevatedButton(
+          onPressed: _isLoading ? null : _submitCode,
+          child: _isLoading
+              ? const CircularProgressIndicator()
+              : const Text('Submit'),
+        ),
+        const SizedBox(height: 20),
+        if (_error != null)
+          Text(
+            _error!,
+            style: const TextStyle(color: Colors.red),
+            textAlign: TextAlign.center,
+          ),
+      ],
+    );
+  }
+
+  Widget _buildDisplayView() {
+    return Center(
+      child: Column(
+        mainAxisAlignment: MainAxisAlignment.center,
+        children: [
+          const Text(
+            'Your Countdown Details',
+            style: TextStyle(fontSize: 24, fontWeight: FontWeight.bold),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 40),
+          Text(
+            'Location: $_location',
+            style: const TextStyle(fontSize: 20),
+            textAlign: TextAlign.center,
+          ),
+          const SizedBox(height: 20),
+          Text(
+            'Date: $_date',
+            style: const TextStyle(fontSize: 20),
+            textAlign: TextAlign.center,
+          ),
+        ],
+      ),
+    );
+  }
+
+  @override
+  void dispose() {
+    _codeController.dispose();
+    super.dispose();
   }
 }
