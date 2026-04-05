@@ -180,6 +180,18 @@ class _CodeEntryPageState extends State<CodeEntryPage> {
   }
 
   Widget _buildDisplayView() {
+    // Parse the date and calculate countdown
+    final targetDate = DateTime.parse(_date!);
+    final now = DateTime.now();
+    final difference = targetDate.difference(now).inDays;
+    
+    String dateMessage;
+    if (difference > 0) {
+      dateMessage = '$difference days to go';
+    } else {
+      dateMessage = "It's time!";
+    }
+
     return Center(
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,
@@ -197,8 +209,8 @@ class _CodeEntryPageState extends State<CodeEntryPage> {
           ),
           const SizedBox(height: 20),
           Text(
-            'Date: $_date',
-            style: const TextStyle(fontSize: 20),
+            dateMessage,
+            style: const TextStyle(fontSize: 20, fontWeight: FontWeight.bold),
             textAlign: TextAlign.center,
           ),
         ],

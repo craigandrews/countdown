@@ -7,7 +7,7 @@ class BackendStub {
       // Return sample data
       return {
         'location': 'New York',
-        'date': '2024-12-31',
+        'date': '2026-08-11',
       };
     } else {
       // Invalid code
